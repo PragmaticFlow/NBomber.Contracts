@@ -555,8 +555,10 @@ type IReportingSink =
     abstract Init: context:IBaseContext * infraConfig:IConfiguration -> Task
     
     /// <summary>
-    /// Starts the reporting sink at the beginning of a test session.
-    /// This method is called at the start of the test and allows the sink to perform any necessary preparations before data collection begins.
+    /// Signals that the test session has started.
+    /// You can use it as a marker that the session with the scenarios has just started.
+    /// This method is called after the warm-up and right before the bombing begins,
+    /// so it is the last place to prepare for real-time data.
     /// </summary>
     /// <param name="sessionInfo">Contains metadata about the test session and scenarios that will be executed.</param>   
     abstract Start: sessionInfo:SessionStartInfo -> Task
@@ -588,12 +590,20 @@ type IReportingSink =
     /// <summary>
     /// Saves final aggregated statistics after the test has completed.
     /// This method is called once at the end of the test session to persist final results.
+    /// It is called after <see cref="M:NBomber.Contracts.IReportingSink.Stop"/>,
+    /// so the sink must still be able to write data at this point.
     /// </summary>
     /// <param name="stats">The complete set of final statistics for all executed scenarios.</param>
     abstract SaveFinalStats: stats:NodeStats -> Task
 
-    /// Stops the reporting sink and releases any held resources (e.g., network or database connections).
-    /// This method is invoked once the test session ends and should perform any necessary cleanup.     
+    /// <summary>
+    /// Signals that the test session has ended
+    /// and no more real-time data will be sent.
+    /// This method is called before <see cref="M:NBomber.Contracts.IReportingSink.SaveFinalStats(NBomber.Contracts.Stats.NodeStats)"/>,
+    /// so it should not close connections or release resources that are needed to save the final stats.
+    /// Use it to flush buffered real-time data or to stop background work.
+    /// Release resources (e.g., network or database connections) in <c>Dispose</c>.
+    /// </summary>
     abstract Stop: unit -> Task
 
 /// WorkerPlugin provides functionality for building background workers.
