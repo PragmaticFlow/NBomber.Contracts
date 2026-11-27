@@ -168,8 +168,8 @@ type RequestStats = {
     /// </summary>
     [<Key 1>] RPS: float
     
-    /// The percentage of this request count relative to the total number of requests.    
-    [<Key 2>] mutable Percent: int
+    /// The percentage (0-100) of this request count relative to the total number of requests.    
+    [<Key 2>] mutable Percent: float
 }
 
 /// Represents the count of requests grouped by latency ranges in milliseconds.
