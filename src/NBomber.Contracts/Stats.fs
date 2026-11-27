@@ -146,7 +146,7 @@ type StatusCodeStats = {
     [<Key 3>] Count: int
     
     /// The percentage of this status code relative to the total number of status codes.    
-    [<Key 4>] mutable Percent: int
+    [<Key 4>] mutable Percent: float
 }
 
 /// Represents statistics about the number and rate of requests during scenario execution.
@@ -166,10 +166,10 @@ type RequestStats = {
     /// For <c>StepStats</c>, this is the RPS of this step only.
     /// For <c>ScenarioStats</c>, this is the total RPS across all steps of the scenario.
     /// </summary>
-    [<Key 1>] RPS: float
+    [<Key 1>] mutable RPS: float
     
-    /// The percentage of this request count relative to the total number of requests.    
-    [<Key 2>] mutable Percent: int
+    /// The percentage (0-100) of this request count relative to the total number of requests.    
+    [<Key 2>] mutable Percent: float
 }
 
 /// Represents the count of requests grouped by latency ranges in milliseconds.
