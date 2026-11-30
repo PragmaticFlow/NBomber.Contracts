@@ -146,7 +146,7 @@ type StatusCodeStats = {
     [<Key 3>] Count: int
     
     /// The percentage of this status code relative to the total number of status codes.    
-    [<Key 4>] mutable Percent: int
+    [<Key 4>] mutable Percent: float
 }
 
 /// Represents statistics about the number and rate of requests during scenario execution.
