@@ -166,7 +166,7 @@ type RequestStats = {
     /// For <c>StepStats</c>, this is the RPS of this step only.
     /// For <c>ScenarioStats</c>, this is the total RPS across all steps of the scenario.
     /// </summary>
-    [<Key 1>] RPS: float
+    [<Key 1>] mutable RPS: float
     
     /// The percentage (0-100) of this request count relative to the total number of requests.    
     [<Key 2>] mutable Percent: float
