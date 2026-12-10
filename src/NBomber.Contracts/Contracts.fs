@@ -259,6 +259,14 @@ type TotalIterationsByRateSimulation = {
     TimeUnit: TimeSpan option
 }
 
+/// Settings for a load simulation where each virtual user (Scenario instance) executes a fixed number of iterations.
+type PerVUIterationsSimulation = {
+    /// The number of virtual users (Scenario instances) that run in parallel.
+    VUs: int
+    /// The number of Scenario iterations that each virtual user executes.
+    Iterations: int
+}
+
 /// <summary>
 /// Represents a load simulation strategy used to configure virtual user concurrency in NBomber.
 /// Load simulations define how many virtual users should be generated and how they behave over time,
@@ -324,6 +332,14 @@ type LoadSimulation =
     /// Link for info: https://nbomber.com/docs/nbomber/load-simulation
     /// </summary>
     | TotalIterationsByRate of TotalIterationsByRateSimulation
+
+    /// <summary>
+    /// Runs a constant number of virtual users (Scenario instances), where each virtual user executes exactly the specified number of iterations.
+    /// The total number of iterations is VUs * Iterations. A virtual user that completes its iterations stays idle until all other virtual users complete.
+    /// This simulation must be the last load simulation of the Scenario, and only Pause simulations can be placed before it (to delay the start).
+    /// Link for info: https://nbomber.com/docs/nbomber/load-simulation
+    /// </summary>
+    | PerVUIterations of PerVUIterationsSimulation
 
     /// <summary>
     /// Increases or decreases the number of Scenario copies (virtual users) in a linear ramp over a specified duration.
