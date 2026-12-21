@@ -216,15 +216,29 @@ type VUsSimulation = {
     Duration: TimeSpan
 }
 
+/// Defines how virtual users (Scenario instances) arrive within each TimeUnit.
+type ArrivalMode =
+    /// Exactly Rate virtual users arrive per TimeUnit (default).
+    | Uniform = 0
+    /// Arrivals follow a Poisson process with a mean of Rate per TimeUnit:
+    /// the count per TimeUnit varies randomly around Rate (Poisson-distributed),
+    /// and arrival times within the TimeUnit are random.
+    | Poisson = 1
+
 /// Settings for load simulations that control the arrival rate of virtual users (Scenario instances) during a given duration.
 type RateSimulation = {
     /// The number of virtual users (Scenario instances) injected per TimeUnit.
+    /// With ArrivalMode.Poisson, it is the mean number of arrivals per TimeUnit.
     Rate: int
     /// The duration of the load simulation.
     Duration: TimeSpan
     /// Optional period of time to apply the Rate value. The default value is 1 second.
     /// For example, Rate = 10 with TimeUnit = 1 sec gives 10 virtual users per second.
     TimeUnit: TimeSpan option
+    /// Optional arrival mode. The default value is ArrivalMode.Uniform.
+    /// ArrivalMode.Uniform: exactly Rate virtual users arrive per TimeUnit.
+    /// ArrivalMode.Poisson: arrivals follow a Poisson process with a mean of Rate per TimeUnit.
+    ArrivalMode: ArrivalMode option
 }
 
 /// Settings for a load simulation that controls a random arrival rate of virtual users (Scenario instances) during a given duration.
@@ -295,7 +309,9 @@ type LoadSimulation =
     | RampingVUs of VUsSimulation
 
     /// <summary>
-    /// Controls a constant arrival rate of virtual users (Scenario instances) during a given duration.
+    /// Keeps a constant (mean) arrival rate of virtual users (Scenario instances) during a given duration.
+    /// With ArrivalMode.Uniform (default), exactly Rate virtual users arrive per TimeUnit.
+    /// With ArrivalMode.Poisson, the count per TimeUnit varies randomly around Rate (homogeneous Poisson process).
     /// Each Scenario instance behaves like a short-running thread that runs only once and then is destroyed.
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
     /// Link for info: https://nbomber.com/docs/nbomber/load-simulation
@@ -303,7 +319,8 @@ type LoadSimulation =
     | ConstantRate of RateSimulation
 
     /// <summary>
-    /// Increases or decreases the arrival rate of virtual users (Scenario instances) in a linear ramp over a given duration.
+    /// Increases or decreases the (mean) arrival rate of virtual users (Scenario instances) in a linear ramp over a given duration.
+    /// With ArrivalMode.Poisson, arrivals follow a Poisson process whose rate follows the ramp.
     /// Each Scenario instance behaves like a short-running thread that runs only once and then is destroyed.
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
     /// Link for info: https://nbomber.com/docs/nbomber/load-simulation
