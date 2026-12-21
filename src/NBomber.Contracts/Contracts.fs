@@ -316,7 +316,7 @@ type LoadSimulation =
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
     /// Link for info: https://nbomber.com/docs/nbomber/load-simulation
     /// </summary>
-    | ConstantRate of RateSimulation
+    | ConstantArrivalRate of RateSimulation
 
     /// <summary>
     /// Increases or decreases the (mean) arrival rate of virtual users (Scenario instances) in a linear ramp over a given duration.
@@ -325,14 +325,14 @@ type LoadSimulation =
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
     /// Link for info: https://nbomber.com/docs/nbomber/load-simulation
     /// </summary>
-    | RampingRate of RateSimulation
+    | RampingArrivalRate of RateSimulation
 
     /// <summary>
     /// Controls a random arrival rate (between MinRate and MaxRate) of virtual users (Scenario instances) during a given duration.
     /// Each Scenario instance behaves like a short-running thread that runs only once and then is destroyed.
     /// Link for info: https://nbomber.com/docs/nbomber/load-simulation
     /// </summary>
-    | RandomRate of RandomRateSimulation
+    | RandomArrivalRate of RandomRateSimulation
 
     /// <summary>
     /// Runs a constant number of virtual users (Scenario instances) until the total number of iterations is executed.
@@ -427,7 +427,7 @@ type LoadSimulation =
     /// <param name="rate">The injection rate of Scenario copies. It configures how many concurrent copies will be injected at a time.</param>
     /// <param name="interval">The injection interval. It configures the interval between injections. </param>
     /// <param name="during">The duration of load simulation.</param>
-    | [<Obsolete("Use RampingRate instead.")>]
+    | [<Obsolete("Use RampingArrivalRate instead.")>]
       RampingInject of rate:int * interval:TimeSpan * during:TimeSpan
     
     /// <summary>
@@ -442,7 +442,7 @@ type LoadSimulation =
     /// <param name="rate">The injection rate of Scenario copies. It configures how many concurrent copies will be injected at a time.</param>
     /// <param name="interval">The injection interval. It configures the interval between injections. </param>
     /// <param name="during">The duration of load simulation.</param>   
-    | [<Obsolete("Use ConstantRate instead.")>]
+    | [<Obsolete("Use ConstantArrivalRate instead.")>]
       Inject of rate:int * interval:TimeSpan * during:TimeSpan
     
     /// <summary>
@@ -458,7 +458,7 @@ type LoadSimulation =
     /// <param name="maxRate">The max injection rate of Scenario copies.</param>
     /// <param name="interval">The injection interval. It configures the interval between injections.</param>
     /// <param name="during">The duration of load simulation.</param>
-    | [<Obsolete("Use RandomRate instead.")>]
+    | [<Obsolete("Use RandomArrivalRate instead.")>]
       InjectRandom of minRate:int * maxRate:int * interval:TimeSpan * during:TimeSpan
     
     /// <summary>
