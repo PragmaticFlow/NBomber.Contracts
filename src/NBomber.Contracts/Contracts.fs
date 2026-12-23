@@ -208,173 +208,288 @@ type IScenarioInitContext =
     /// <param name="gauge">The gauge metric to register.</param>
     abstract RegisterMetric: gauge:IGauge -> unit
 
-/// Settings for a load simulation that controls the number of concurrent virtual users (Scenario instances) over a specified duration.
-type VUsSimulation = {
-    /// The number of virtual users (Scenario instances) running concurrently.
-    VUs: int
-    /// The duration of the load simulation.
-    Duration: TimeSpan
+/// Each virtual user starts a new iteration at a fixed interval.
+type FixedPacing = {
+    /// The target interval between iteration starts. Must be at least 1 ms.
+    Interval: TimeSpan
 }
 
-/// Defines how virtual users (Scenario instances) arrive within each TimeUnit.
-type ArrivalMode =
-    /// Exactly Rate virtual users arrive per TimeUnit (default).
-    | Uniform = 0
-    /// Random arrivals with a mean of Rate per TimeUnit (a Poisson process):
-    /// the number of arrivals per TimeUnit follows a Poisson distribution,
-    /// and the arrival times within the TimeUnit are random.
-    | Poisson = 1
-
-/// Settings for a load simulation that controls the arrival rate of virtual users (Scenario instances) over a specified duration.
-type RateSimulation = {
-    /// The number of virtual users (Scenario instances) arriving per TimeUnit.
-    /// With ArrivalMode.Poisson, it is the mean number of arrivals per TimeUnit.
-    /// With RampingArrivalRate, it is the target rate at the end of the ramp.
-    Rate: int
-    /// The duration of the load simulation.
-    Duration: TimeSpan
-    /// Optional time interval that Rate applies to.
-    /// The default value is 1 second.
-    /// For example, Rate = 10 with TimeUnit = 1 second means that
-    /// 10 virtual users arrive per second.
-    TimeUnit: TimeSpan option
-    /// Optional arrival mode. The default value is ArrivalMode.Uniform.
-    /// ArrivalMode.Uniform: exactly Rate virtual users arrive per TimeUnit.
-    /// ArrivalMode.Poisson: the number of arrivals per TimeUnit follows a Poisson distribution
-    /// with a mean of Rate, and the arrival times are random.
-    ArrivalMode: ArrivalMode option
+/// Each virtual user picks a random interval between Min and Max for each iteration.
+/// All intervals in this range are equally likely.
+type RandomPacing = {
+    /// The minimum interval. Must be at least 1 ms.
+    Min: TimeSpan
+    /// The maximum interval. Must be greater than Min.
+    Max: TimeSpan
 }
 
-/// Settings for a load simulation that controls a variable arrival rate of virtual users (Scenario instances) over a specified duration.
-type RandomRateSimulation = {
-    /// The minimum number of virtual users (Scenario instances) arriving per TimeUnit.
-    MinRate: int
-    /// The maximum number of virtual users (Scenario instances) arriving per TimeUnit.
-    MaxRate: int
-    /// The duration of the load simulation.
-    Duration: TimeSpan
-    /// Optional time interval that MinRate and MaxRate apply to.
-    /// The default value is 1 second.
-    /// For example, MinRate = 5 and MaxRate = 10 with TimeUnit = 1 second
-    /// specifies an arrival rate ranging from 5 to 10 virtual users per second.
-    TimeUnit: TimeSpan option
-}
-
-/// Settings for a load simulation in which a fixed number of virtual users (Scenario instances) share a total iteration count.
-type TotalIterationsByVUsSimulation = {
-    /// The number of virtual users (Scenario instances) running concurrently.
-    VUs: int
-    /// The total number of Scenario iterations shared by all virtual users.
-    Iterations: int
-}
-
-/// Settings for a load simulation in which virtual users (Scenario instances) arrive at a specified rate until the total iteration count is reached.
-type TotalIterationsByRateSimulation = {
-    /// The number of virtual users (Scenario instances) arriving per TimeUnit.
-    Rate: int
-    /// The total number of Scenario iterations shared by all virtual users.
-    Iterations: int
-    /// Optional time interval that Rate applies to.
-    /// The default value is 1 second.
-    /// For example, Rate = 10 with TimeUnit = 1 second means that
-    /// 10 virtual users arrive per second.
-    TimeUnit: TimeSpan option
-}
-
-/// Settings for a load simulation in which each virtual user (Scenario instance) executes a fixed number of iterations.
-type PerVUIterationsSimulation = {
-    /// The number of virtual users (Scenario instances) running concurrently.
-    VUs: int
-    /// The number of Scenario iterations each virtual user executes.
-    Iterations: int
+/// Each virtual user starts new iterations at random intervals
+/// that follow an exponential distribution.
+type PoissonPacing = {
+    /// The average target interval between iteration starts. Must be at least 1 ms.
+    MeanInterval: TimeSpan
 }
 
 /// <summary>
-/// Represents a load simulation strategy used to configure virtual user concurrency or arrival rate in NBomber.
-/// Load simulations define how virtual users are created and how their concurrency or arrival rate
-/// changes over time, including constant load, ramping load, and variable arrival rates.
+/// Pacing controls how often each virtual user starts a new Scenario iteration.
+/// The interval includes the time it takes to run the iteration.
+/// If the iteration finishes early, the virtual user waits for the rest of the interval.
+/// If the iteration takes longer than the interval, the next iteration starts immediately.
+/// </summary>
+/// <example>
+/// With a 5-second interval, a virtual user that finishes an iteration in 2 seconds waits 3 seconds before the next iteration.
+/// </example>
+[<RequireQualifiedAccess>]
+type PacingSettings =
+    /// Each virtual user starts a new iteration at a fixed interval.
+    | Fixed of FixedPacing
+    /// Each virtual user picks a random interval between Min and Max for each iteration.
+    /// All intervals in this range are equally likely.
+    | Random of RandomPacing
+    /// <summary>
+    /// Uses a Poisson process to model when each virtual user starts a new iteration.
+    /// Each virtual user picks a random interval for each iteration.
+    /// Short intervals are more common than long ones.
+    /// </summary>
+    /// <remarks>
+    /// In a Poisson process, the number of starts in a fixed time window follows a Poisson distribution.
+    /// The intervals between starts follow an exponential distribution with a mean of <c>MeanInterval</c>.
+    /// If an iteration takes longer than the chosen interval, it delays the next start.
+    /// </remarks>
+    | Poisson of PoissonPacing
+
+/// Settings for a simulation that controls the number of concurrent virtual users.
+type VUsSimulation = {
+    /// The number of concurrent virtual users.
+    /// For RampingVUs, this is the target at the end of the ramp.
+    VUs: int
+    /// How long the simulation runs.
+    Duration: TimeSpan
+    /// Controls how often each virtual user starts a new iteration.
+    /// With None, each virtual user starts the next iteration as soon as the previous one ends.
+    Pacing: PacingSettings option
+}
+
+/// <summary>
+/// Controls how virtual users arrive during each time interval in <c>ConstantArrivalRate</c>, <c>RampingArrivalRate</c> and <c>TotalIterationsByRate</c>.
+/// </summary>
+type ArrivalMode =
+    /// <summary>
+    /// Exactly the specified number of virtual users arrive per time interval.
+    /// This is the default arrival mode.
+    /// </summary>
+    /// <example>
+    /// At a constant rate of 10 users per second, exactly 10 users arrive every second.
+    /// </example>
+    | Uniform = 0
+    /// <summary>
+    /// Virtual users arrive at random times according to a Poisson process.
+    /// The rate specifies the average number of arrivals per time interval.
+    /// </summary>
+    /// <remarks>
+    /// The number of arrivals per time interval follows a Poisson distribution.
+    /// This simulates traffic where users arrive independently.
+    /// </remarks>
+    /// <example>
+    /// The average rate is 10 users per second.
+    /// For example, 8 users arrive in the first second, 13 in the second and 9 in the third.
+    /// </example>
+    | Poisson = 1
+
+/// Settings for a simulation that controls the arrival rate of new virtual users.
+type RateSimulation = {
+    /// <summary>
+    /// The number of new virtual users per time interval.
+    /// With <c>ArrivalMode.Poisson</c>, this is the average number of arrivals.
+    /// For <c>RampingArrivalRate</c>, this is the target rate at the end of the ramp.
+    /// </summary>
+    Rate: int
+    /// How long the simulation runs.
+    Duration: TimeSpan
+    /// The time interval for the arrival rate. The default is 1 second.
+    TimeUnit: TimeSpan option
+    /// <summary>
+    /// Controls how virtual users arrive. The default is <c>ArrivalMode.Uniform</c>.
+    /// </summary>
+    ArrivalMode: ArrivalMode option
+}
+
+/// Settings for a simulation that picks a random arrival rate for each time interval.
+type RandomRateSimulation = {
+    /// The minimum number of new virtual users per time interval.
+    MinRate: int
+    /// The maximum number of new virtual users per time interval.
+    MaxRate: int
+    /// How long the simulation runs.
+    Duration: TimeSpan
+    /// The time interval for the arrival rate. The default is 1 second.
+    TimeUnit: TimeSpan option
+}
+
+/// Settings for a fixed number of virtual users that share a total iteration count.
+type TotalIterationsByVUsSimulation = {
+    /// The number of concurrent virtual users.
+    VUs: int
+    /// The total number of iterations across all virtual users.
+    Iterations: int
+    /// Controls how often each virtual user starts a new iteration.
+    /// With None, each virtual user starts the next iteration as soon as the previous one ends.
+    Pacing: PacingSettings option
+}
+
+/// Settings for a simulation that starts new virtual users at a constant rate until they reach a total iteration count.
+type TotalIterationsByRateSimulation = {
+    /// <summary>
+    /// The number of new virtual users per time interval.
+    /// With <c>ArrivalMode.Poisson</c>, this is the average number of arrivals.
+    /// </summary>
+    Rate: int
+    /// The total number of iterations across all virtual users.
+    Iterations: int
+    /// The time interval for the arrival rate. The default is 1 second.
+    TimeUnit: TimeSpan option
+    /// <summary>
+    /// Controls how virtual users arrive. The default is <c>ArrivalMode.Uniform</c>.
+    /// </summary>
+    ArrivalMode: ArrivalMode option
+}
+
+/// Settings for a simulation where each virtual user runs a fixed number of iterations.
+type PerVUIterationsSimulation = {
+    /// The number of concurrent virtual users.
+    VUs: int
+    /// The number of iterations each virtual user runs.
+    Iterations: int
+    /// Controls how often each virtual user starts a new iteration.
+    /// With None, each virtual user starts the next iteration as soon as the previous one ends.
+    Pacing: PacingSettings option
+}
+
+/// <summary>
+/// Defines how NBomber generates load for a Scenario.
+/// You can control the number of concurrent virtual users, the arrival rate of new virtual users, or the number of iterations.
 /// </summary>
 /// <remarks>
-/// For detailed guidance and examples, see the official documentation:
-/// https://nbomber.com/docs/nbomber/load-simulation
+/// <para>In a closed model, you control how many virtual users run concurrently.</para>
+/// <para>In an open model, you control how many new virtual users arrive per time interval.</para>
+/// <para>In an iteration-based model, you control how many iterations the Scenario runs.</para>
+/// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
 /// </remarks>
 type LoadSimulation =
 
     /// <summary>
-    /// A fixed number of virtual users (Scenario instances) execute as many Scenario iterations as possible during the specified duration.
-    /// Use this simulation if you need a specific number of virtual users to run for a certain amount of time.
-    /// Each virtual user behaves like a long-running thread that runs continually (by specified duration) and will be destroyed when the current load simulation stops.
-    /// This simulation type is typically used to test closed systems, where you control the
-    /// number of concurrent users or client connections rather than their arrival rate.
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Runs a fixed number of virtual users for the specified duration.
+    /// Each virtual user runs the Scenario repeatedly.
+    /// Without pacing, each virtual user starts the next iteration as soon as the previous one ends.
+    /// With pacing, each virtual user measures the interval from the start of each iteration.
+    /// If the iteration finishes early, the virtual user waits for the rest of the interval.
+    /// If the iteration takes as long as the interval or longer, the virtual user starts the next iteration immediately.
     /// </summary>
+    /// <remarks>
+    /// <para>Use <c>PacingSettings.Poisson</c> to simulate users who act independently at unpredictable times.
+    /// <c>MeanInterval</c> sets the target average time between iteration starts for each virtual user.
+    /// Short intervals are more common than long ones.</para>
+    /// </remarks>
+    /// <example>
+    /// With a 5-second pacing interval:
+    /// If an iteration takes 2 seconds, the virtual user waits 3 seconds.
+    /// If an iteration takes 7 seconds, the virtual user starts the next iteration immediately.
+    /// </example>
     | ConstantVUs of VUsSimulation
 
     /// <summary>
-    /// Increases or decreases the number of virtual users (Scenario instances) in a linear ramp over a specified duration.
-    /// Use this simulation if you need the number of virtual users to ramp up or down during specific periods of time.
-    /// Each virtual user behaves like a long-running thread that runs continually (by specified duration) and will be destroyed when the current load simulation stops.
-    /// This simulation type is typically used to test closed systems, where you control the
-    /// number of concurrent users or client connections rather than their arrival rate.
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Gradually increases or decreases the number of concurrent virtual users.
+    /// The number reaches the target at the end of the specified duration.
+    /// Without pacing, each virtual user starts the next iteration as soon as the previous one ends.
+    /// With pacing, each virtual user measures the interval from the start of each iteration.
+    /// If the iteration finishes early, the virtual user waits for the rest of the interval.
+    /// If the iteration takes as long as the interval or longer, the virtual user starts the next iteration immediately.
     /// </summary>
+    /// <remarks>
+    /// <para>Use <c>PacingSettings.Poisson</c> to simulate users who act independently at unpredictable times.
+    /// <c>MeanInterval</c> sets the target average time between iteration starts for each virtual user.
+    /// Short intervals are more common than long ones.</para>
+    /// </remarks>
+    /// <example>
+    /// With a 5-second pacing interval:
+    /// If an iteration takes 2 seconds, the virtual user waits 3 seconds.
+    /// If an iteration takes 7 seconds, the virtual user starts the next iteration immediately.
+    /// </example>
     | RampingVUs of VUsSimulation
 
     /// <summary>
-    /// Keeps a constant (or mean, depending on params) arrival rate of virtual users (Scenario instances) during a given duration.
-    /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
-    /// Use it when you want to maintain a constant rate of requests without being affected by the performance of the system you load test.
-    /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Starts new virtual users at a constant rate for the specified duration.
+    /// Each virtual user runs the Scenario once.
+    /// New users arrive independently of how long previous iterations take.
     /// </summary>
+    /// <remarks>
+    /// With <c>ArrivalMode.Uniform</c>, the rate specifies the exact number of arrivals per time interval.
+    /// With <c>ArrivalMode.Poisson</c>, the rate specifies the average number of arrivals per time interval.
+    /// </remarks>
     | ConstantArrivalRate of RateSimulation
 
     /// <summary>
-    /// Increases or decreases the arrival rate (or mean arrival rate, depending on params) of virtual users (Scenario instances) in a linear ramp over a given duration.
-    /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
-    /// Use it when you want to ramp the rate of requests up or down without being affected by the performance of the system you load test.
-    /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Gradually increases or decreases the arrival rate of new virtual users.
+    /// The rate reaches the target at the end of the specified duration.
+    /// Each virtual user runs the Scenario once.
     /// </summary>
+    /// <remarks>
+    /// With <c>ArrivalMode.Poisson</c>, the average arrival rate changes gradually.
+    /// </remarks>
     | RampingArrivalRate of RateSimulation
 
     /// <summary>
-    /// Controls a random arrival rate (between MinRate and MaxRate) of virtual users (Scenario instances) during a given duration.
-    /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
-    /// Use it when you want to maintain a random rate of requests without being affected by the performance of the system you load test.
-    /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// For each time interval, NBomber picks a random number of new virtual users between <c>MinRate</c> and <c>MaxRate</c>.
+    /// Each virtual user runs the Scenario once.
     /// </summary>
+    /// <example>
+    /// With rates from 5 to 10 and the default interval, NBomber starts 5 to 10 virtual users each second.
+    /// </example>
     | RandomArrivalRate of RandomRateSimulation
 
     /// <summary>
-    /// A fixed number of virtual users (Scenario instances) execute Scenario iterations as fast as possible until the total number of iterations is completed.
-    /// Use this simulation if you need a specific number of virtual users to complete a fixed total number of iterations.
-    /// Each virtual user behaves like a long-running thread that runs continually (by specified duration) and will be destroyed when the current load simulation stops.
-    /// The iteration count is shared across all virtual users.
-    /// This simulation must be the last load simulation of the Scenario, and only Pause simulations can be placed before it (to delay the start).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Runs a fixed number of virtual users until they complete the specified total number of iterations.
+    /// All virtual users share the iteration count.
+    /// Without pacing, each virtual user starts the next iteration as soon as the previous one ends.
+    /// With pacing, each virtual user measures the interval from the start of each iteration.
     /// </summary>
+    /// <remarks>
+    /// <para>This simulation must be the last load simulation in the Scenario.
+    /// Only <c>Pause</c> simulations can precede it.</para>
+    /// <para>Use <c>PacingSettings.Poisson</c> to simulate users who act independently at unpredictable times.</para>
+    /// </remarks>
+    /// <example>
+    /// With 10 virtual users and 1,000 iterations, the users complete 1,000 iterations in total.
+    /// Faster users can complete more iterations.
+    /// </example>
     | TotalIterationsByVUs of TotalIterationsByVUsSimulation
 
     /// <summary>
-    /// Keeps a constant arrival rate of virtual users (Scenario instances) until the total number of iterations is executed.
-    /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
-    /// Use it when you want to maintain a constant rate of requests and run a fixed number of iterations without being affected by the performance of the system you load test.
-    /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// This simulation must be the last load simulation of the Scenario, and only Pause simulations can be placed before it (to delay the start).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Starts new virtual users at a constant rate until they reach the specified total number of iterations.
+    /// Each virtual user runs the Scenario once.
     /// </summary>
+    /// <remarks>
+    /// <para>This simulation must be the last load simulation in the Scenario.
+    /// Only <c>Pause</c> simulations can precede it.</para>
+    /// <para>With <c>ArrivalMode.Uniform</c>, the rate specifies the exact number of arrivals per time interval.
+    /// With <c>ArrivalMode.Poisson</c>, the rate specifies the average number of arrivals per time interval.</para>
+    /// </remarks>
     | TotalIterationsByRate of TotalIterationsByRateSimulation
 
     /// <summary>
-    /// A fixed number of virtual users (Scenario instances) each execute exactly the specified number of Scenario iterations.
-    /// Use this simulation if you need every virtual user to complete the same number of iterations.
-    /// The total number of iterations is VUs * Iterations. A virtual user that finishes its iterations
-    /// remains idle until all other virtual users have completed.
-    /// This simulation must be the last load simulation of the Scenario, and only Pause simulations can be placed before it (to delay the start).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Each virtual user runs the specified number of iterations.
+    /// The simulation ends when all virtual users finish.
+    /// Without pacing, each virtual user starts the next iteration as soon as the previous one ends.
+    /// With pacing, each virtual user measures the interval from the start of each iteration.
     /// </summary>
+    /// <remarks>
+    /// <para>This simulation must be the last load simulation in the Scenario.
+    /// Only <c>Pause</c> simulations can precede it.</para>
+    /// <para>Use <c>PacingSettings.Poisson</c> to simulate users who act independently at unpredictable times.</para>
+    /// </remarks>
+    /// <example>
+    /// With 10 virtual users and 100 iterations per user, NBomber runs 1,000 iterations in total.
+    /// </example>
     | PerVUIterations of PerVUIterationsSimulation
 
     /// <summary>
@@ -383,7 +498,7 @@ type LoadSimulation =
     /// Each virtual user behaves like a long-running thread that runs continually (by specified duration) and will be destroyed when the current load simulation stops.
     /// It is typically used to test closed systems, including databases and message brokers, where
     /// clients use a pool of persistent connections that are reused.
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
     /// </summary>
     /// <param name="copies">The number of concurrent Scenario copies (virtual users).</param>
     /// <param name="during">The duration of the load simulation.</param>
@@ -396,7 +511,7 @@ type LoadSimulation =
     /// Each virtual user behaves like a long-running thread that runs continually (by specified duration) and will be destroyed when the current load simulation stops.
     /// It is typically used to test closed systems, including databases and message brokers, where
     /// clients use a pool of persistent connections that are reused.
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
     /// </summary>
     /// <param name="copies">The number of concurrent Scenario copies (virtual users).</param>
     /// <param name="during">The duration of the load simulation.</param>
@@ -411,7 +526,7 @@ type LoadSimulation =
     /// use a pool of persistent connections.
     /// One use case is a quick performance test during the development cycle, allowing developers
     /// to check for performance regressions after making code changes.
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
     /// </summary>
     /// <param name="copies">The number of concurrent Scenario copies (virtual users).</param>
     /// <param name="iterations">The total number of Scenario iterations to execute across all Scenario copies.</param>
@@ -423,7 +538,7 @@ type LoadSimulation =
     /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
     /// Use it when you want to maintain a constant rate of requests and run a fixed number of iterations without being affected by the performance of the system you load test.
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
     /// </summary>
     /// <param name="rate">The number of Scenario copies injected per interval.</param>
     /// <param name="interval">The time interval over which the injection rate is applied.</param>
@@ -436,7 +551,7 @@ type LoadSimulation =
     /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
     /// Use it when you want to ramp the rate of requests up or down without being affected by the performance of the system you load test.
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
     /// </summary>
     /// <param name="rate">The target number of Scenario copies injected per interval at the end of the ramp.</param>
     /// <param name="interval">The time interval over which the injection rate is applied.</param>
@@ -449,7 +564,7 @@ type LoadSimulation =
     /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
     /// Use it when you want to maintain a constant rate of requests without being affected by the performance of the system you load test.
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
     /// </summary>
     /// <param name="rate">The number of Scenario copies injected per interval.</param>
     /// <param name="interval">The time interval over which the injection rate is applied.</param>
@@ -462,7 +577,7 @@ type LoadSimulation =
     /// Each virtual user behaves like a short-running thread that runs only once and then is destroyed.
     /// Use it when you want to maintain a random rate of requests without being affected by the performance of the system you load test.
     /// Usually, this simulation type is used to test open systems where you control the arrival rate of users (websites, HTTP API).
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// <para>See the <see href="https://nbomber.com/docs/nbomber/load-simulation">Load Simulation guide</see>.</para>
     /// </summary>
     /// <param name="minRate">The minimum number of Scenario copies injected per interval.</param>
     /// <param name="maxRate">The maximum number of Scenario copies injected per interval.</param>
@@ -472,9 +587,8 @@ type LoadSimulation =
       InjectRandom of minRate:int * maxRate:int * interval:TimeSpan * during:TimeSpan
     
     /// <summary>
-    /// No virtual users run during the specified duration.
-    /// Use this simulation if you need to delay the start of a Scenario or pause it between other load simulations.
-    /// For details, see: https://nbomber.com/docs/nbomber/load-simulation
+    /// Pauses load generation for the specified duration.
+    /// A pause can delay the start of a Scenario or separate two load simulations.
     /// </summary>
     /// <param name="during">The duration of the pause.</param>
     | Pause of during:TimeSpan
