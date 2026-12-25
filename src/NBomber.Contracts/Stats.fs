@@ -84,15 +84,23 @@ type OperationType =
     | Bombing = 3
 
     /// The node is stopping the test session: stopping scenarios and disposing resources.
-    /// It can also indicate that the node was stopped earlier than planned,
-    /// usually by an explicit user request (for example, via API or by cancelling the test run).
+    /// As a final status, it indicates that the node was stopped earlier than planned
+    /// (for example, via API, by cancelling the test run, or by MaxFailCount) and no threshold failed.
     | Stop = 4
 
-    /// The node has finished the test session and all reports are built.
+    /// The node has finished the test session, all thresholds passed (or no thresholds were defined), and all reports are built.
     | Complete = 5
 
-    /// The node has stopped because of an unhandled error during the test session.
+    /// The node has stopped because of a setup, initialization or infrastructure error
+    /// (for example, scenario init, reporting sinks start, or agent init failed). It is not a failed test result.
+    /// The session ends without final stats (NBomberRunner returns an error),
+    /// so this value does not appear in NodeStats or reports.
+    /// In a cluster, the coordinator reads it from agents during init.
     | Error = 6
+
+    /// The node has finished the test session, but one or more thresholds failed (see NodeStats.Thresholds).
+    /// It takes precedence over Stop when the test was also stopped early (for example, by AbortWhenErrorCount).
+    | ThresholdsFailed = 7
 
 /// Represents metadata about the NBomber node that is executing the test.
 /// Contains system, environment, and execution details relevant for diagnostics and reporting.
