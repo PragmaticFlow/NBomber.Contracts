@@ -697,71 +697,64 @@ type SessionStartInfo = {
     Scenarios: ScenarioStartInfo[]
 }
 
-/// ReportingSink provides functionality for saving real-time and final statistics.
+/// <summary>
+/// Saves scenario real-time and final statistics, metrics, and threshold results.
+/// </summary>
+/// <remarks>
+/// <para>On a SingleNode or Coordinator, NBomber calls <c>Init</c>, then <c>StartWarmUp</c> if enabled,
+/// then <c>StartBombing</c>. If any of these calls fails, NBomber stops the test.</para>
+/// <para>During bombing, NBomber reports real-time data at the configured <c>ReportingInterval</c></para>
+/// </remarks>
 type IReportingSink =
-    inherit IDisposable
-    /// Gets the name of the reporting sink.    
+    inherit IAsyncDisposable
+    /// Gets the name of the reporting sink.
     abstract SinkName: string
-    
+
     /// <summary>
-    /// Initializes the reporting sink.
-    /// This method is called before the test starts, and is typically used to read configuration settings and establishes a connection to reporting data storage.
+    /// Initializes the sink before the test starts. Use this method to read settings and open connections.
     /// </summary>
-    /// <param name="context">Provides access to NBomber's base execution context, including logger, node info, and test metadata.</param>
-    /// <param name="infraConfig">Represents the infrastructure-specific JSON configuration.</param>
+    /// <param name="context">Provides the logger, node information, and test metadata.</param>
+    /// <param name="infraConfig">The infrastructure configuration, or an empty configuration if none was supplied.</param>
     abstract Init: context:IBaseContext * infraConfig:IConfiguration -> Task
-    
+
     /// <summary>
-    /// Signals that the test session has started.
-    /// You can use it as a marker that the session with the scenarios has just started.
-    /// This method is called after the warm-up and right before the bombing begins,
-    /// so it is the last place to prepare for real-time data.
+    /// Called before warm-up if at least one scenario has warm-up enabled.
+    /// NBomber sends no real-time data during warm-up.
     /// </summary>
-    /// <param name="sessionInfo">Contains metadata about the test session and scenarios that will be executed.</param>   
-    abstract Start: sessionInfo:SessionStartInfo -> Task
-    
+    /// <param name="sessionInfo">Only the scenarios scheduled for warm-up.</param>
+    abstract StartWarmUp: sessionInfo:SessionStartInfo -> Task
+
     /// <summary>
-    /// Saves real-time performance statistics during the test run.
-    /// This method is invoked periodically based on the configured <c>ReportingInterval</c> to capture intermediate metrics.
+    /// Called just before bombing begins, after any warm-up.
     /// </summary>
-    /// <param name="stats">Real-time stats data of the running scenarios.</param>
+    /// <param name="sessionInfo">All scenarios scheduled for bombing.</param>
+    abstract StartBombing: sessionInfo:SessionStartInfo -> Task
+
+    /// <summary>
+    /// Saves scenario statistics for the current reporting interval.
+    /// </summary>
+    /// <param name="stats">Statistics for each scenario.</param>
     abstract SaveRealtimeStats: stats:ScenarioStats[] -> Task
-    
+
     /// <summary>
-    /// Saves custom metrics collected during scenario execution.
-    /// This method is invoked periodically based on the configured <c>ReportingInterval</c>,
-    /// allowing the reporting sink to persist user-defined metrics such as counters, gauges, or other performance indicators.
+    /// Saves custom metrics for the current reporting interval.
     /// </summary>
-    /// <param name="metrics">A collection of metrics captured during the test session.</param>
-    /// <returns>A task that represents the asynchronous operation of saving the metrics.</returns>
+    /// <param name="metrics">User-defined metrics such as counters and gauges.</param>
     abstract SaveRealtimeMetrics: metrics:MetricStats -> Task
 
     /// <summary>
-    /// Saves the results of runtime threshold checks during the test run.
-    /// This method is invoked periodically based on the configured <c>ReportingInterval</c>.    
+    /// Saves threshold results for the current reporting interval.
     /// </summary>
-    /// <param name="thresholds">Thresholds that failed in the current interval.</param>
-    /// <returns>A task that represents the asynchronous operation of saving the thresholds.</returns>
+    /// <param name="thresholds">All checks performed in this interval, including those that passed.</param>
     abstract SaveRealtimeThresholds: thresholds:ThresholdStats[] -> Task
 
     /// <summary>
-    /// Saves final aggregated statistics after the test has completed.
-    /// This method is called once at the end of the test session to persist final results.
-    /// It is called after <see cref="M:NBomber.Contracts.IReportingSink.Stop"/>,
-    /// so the sink must still be able to write data at this point.
+    /// Saves the aggregated test results once at the end of the session.
+    /// Allow any pending real-time saves to finish before flushing buffered data.
+    /// If the test stops during warm-up, NBomber can call this method without calling <c>StartBombing</c>.
     /// </summary>
-    /// <param name="stats">The complete set of final statistics for all executed scenarios.</param>
+    /// <param name="stats">Final statistics for the test session.</param>
     abstract SaveFinalStats: stats:NodeStats -> Task
-
-    /// <summary>
-    /// Signals that the test session has ended
-    /// and no more real-time data will be sent.
-    /// This method is called before <see cref="M:NBomber.Contracts.IReportingSink.SaveFinalStats(NBomber.Contracts.Stats.NodeStats)"/>,
-    /// so it should not close connections or release resources that are needed to save the final stats.
-    /// Use it to flush buffered real-time data or to stop background work.
-    /// Release resources (e.g., network or database connections) in <c>Dispose</c>.
-    /// </summary>
-    abstract Stop: unit -> Task
 
 /// WorkerPlugin provides functionality for building background workers.
 /// The basic concept of a background worker - it's a worker that starts in parallel with a test and does some work, and then can return statistics that will be included into report.
