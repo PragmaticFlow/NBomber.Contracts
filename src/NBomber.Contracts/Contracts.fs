@@ -760,7 +760,7 @@ type IReportingSink =
 /// The basic concept of a background worker - it's a worker that starts in parallel with a test and does some work, and then can return statistics that will be included into report.
 /// A good example of a background worker is PingPlugin which checks the physical latency between NBomber's agent and target system and then prints results in a report. 
 type IWorkerPlugin =
-    inherit IDisposable
+    inherit IAsyncDisposable
     abstract PluginName: string
     
     /// <summary>
