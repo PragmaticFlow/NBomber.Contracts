@@ -102,6 +102,29 @@ type OperationType =
     /// It takes precedence over Stop when the test was also stopped early (for example, by AbortWhenErrorCount).
     | ThresholdsFailed = 7
 
+/// Represents the execution status of a scenario: running, completed, or stopped early.
+type ScenarioStatus =
+    /// The scenario is executing its load simulations.
+    | Running = 0
+
+    /// The scenario has completed all its load simulations as planned.
+    | Completed = 1
+
+    /// The scenario was stopped early by the user    
+    | StoppedByUser = 2
+
+    /// The scenario was stopped early because a scenario reached its MaxFailCount.
+    | StoppedByMaxFailCount = 3
+
+    /// The scenario was stopped early because a threshold with AbortWhenErrorCount failed.
+    | StoppedByThresholds = 4
+
+    /// The scenario was stopped early because of a cluster error (for example, an Agent was lost or NATS is down).
+    | StoppedByClusterError = 5
+
+    /// The scenario was stopped early because of the LocalDevCluster limits (the test auto-stops after 1 minute).
+    | StoppedByLocalDevLimits = 6
+
 /// Represents metadata about the NBomber node that is executing the test.
 /// Contains system, environment, and execution details relevant for diagnostics and reporting.
 [<CLIMutable; MessagePackObject>]
@@ -405,7 +428,7 @@ type ScenarioStats = {
     /// Statistics related to the load simulation applied to the scenario.
     [<Key 4>] LoadSimulationStats: LoadSimulationStats
     
-    /// The current operation type for this scenario (e.g., Bombing, Complete).
+    /// Bombing for realtime stats, Complete for final stats. See Status for how the scenario ended.
     [<Key 5>] CurrentOperation: OperationType
     
     /// Total number of requests made during the scenario execution.    
@@ -432,6 +455,9 @@ type ScenarioStats = {
 
     /// Scenario-level tags (e.g., env=prod, team=payments).    
     [<Key 12>] Tags: IReadOnlyDictionary<string,string>
+
+    /// The execution status of the scenario: Running in realtime stats; Completed or StoppedBy* in final stats.
+    [<Key 13>] Status: ScenarioStatus
 }
 with
     [<Obsolete("Please use extension method 'Get(name)' instead. Example: data.StepStats.Get(name)")>]

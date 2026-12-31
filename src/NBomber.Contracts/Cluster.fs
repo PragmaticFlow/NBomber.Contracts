@@ -18,9 +18,16 @@ type Message<'T> = {
     [<Key 1>] Payload: 'T
 }
 
+type StopTestStatus =
+    | StoppedByUser = 0
+    | StoppedByMaxFailCount = 1
+    | StoppedByThresholds = 2
+    | StoppedByClusterError = 3
+    | StoppedByLocalDevLimits = 4
+
 type ClusterCommand =
     | StopScenario of scenarioName:string * reason:string
-    | StopTest     of reason:string
+    | StopTest     of status:StopTestStatus * reason:string
     | GetClusterInfo
 
 [<CLIMutable; MessagePackObject>]
